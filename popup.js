@@ -11,9 +11,17 @@ async function render() {
   if (s.status?.at) parts.push("Checked " + new Date(s.status.at).toLocaleString());
   if (s.offers?.offers) parts.push(`${s.offers.offers.length} offers (${s.offers.validFrom} → ${s.offers.validTo})`);
   if (s.receiptCount != null) parts.push(`${s.receiptCount} receipts`);
-  $("sub").textContent = parts.join(" · ") || "Not checked yet";
 
-  const st = s.status?.state;
+  const alarm = await chrome.alarms.get("costco-check");
+  parts.push(alarm ? "Next auto check " + new Date(alarm.scheduledTime).toLocaleString([], { weekday: "short", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Auto check off");
+  $("sub").textContent = parts.join(" · ");
+
+  let st = s.status?.state;
+  // A "running" status older than 4 minutes is a check that was cut off.
+  if (st === "running" && Date.now() - Date.parse(s.status.at) > 4 * 60 * 1000) {
+    st = "error";
+    s.status.message = "Last check was interrupted. Click Check now.";
+  }
   $("check").disabled = st === "running";
   $("check").textContent = st === "running" ? "Checking…" : "Check now";
   $("msg").className = "msg" + (st === "error" || st === "login" ? " err" : "");

@@ -35,15 +35,37 @@ const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD local
 const daysAgo = (n) => new Date(Date.now() - n * 864e5).toLocaleDateString("en-CA");
 
 // ---------- schedule ----------
-async function schedule() {
-  const { frequency = "weekly" } = await chrome.storage.local.get("frequency");
-  await chrome.alarms.clear(ALARM);
-  if (frequency === "off") return;
+// Next run = last run + period. Restarting Chrome or reloading the extension
+// does NOT trigger an extra check (v0.1.x ran one a minute after every reload).
+const STALE_MS = 4 * 60 * 1000; // a check never takes this long; "running" older than this is dead
+
+async function schedule(force = false) {
+  const { frequency = "weekly", lastRunAt } = await chrome.storage.local.get(["frequency", "lastRunAt"]);
+  if (frequency === "off") return chrome.alarms.clear(ALARM);
   const period = frequency === "daily" ? DAY_MIN : 7 * DAY_MIN;
-  chrome.alarms.create(ALARM, { delayInMinutes: 1, periodInMinutes: period });
+  const existing = await chrome.alarms.get(ALARM);
+  if (existing && existing.periodInMinutes === period && !force) return;
+  const last = lastRunAt ? Date.parse(lastRunAt) : 0;
+  const when = Math.max(Date.now() + 60_000, last + period * 60_000);
+  await chrome.alarms.create(ALARM, { when, periodInMinutes: period });
 }
-chrome.runtime.onInstalled.addListener(schedule);
-chrome.runtime.onStartup.addListener(schedule);
+
+// A check that was cut off (service worker stopped, Chrome closed) must not stay "running".
+async function clearStaleStatus() {
+  const { status } = await chrome.storage.local.get("status");
+  if (status?.state === "running" && Date.now() - Date.parse(status.at) > STALE_MS) {
+    await chrome.storage.local.set({ status: { state: "error", message: "Last check was interrupted. Click Check now.", at: status.at } });
+  }
+}
+
+chrome.runtime.onInstalled.addListener(() => {
+  clearStaleStatus();
+  schedule();
+});
+chrome.runtime.onStartup.addListener(() => {
+  clearStaleStatus();
+  schedule();
+});
 chrome.alarms.onAlarm.addListener((a) => a.name === ALARM && runCheck({ silent: false }));
 
 // ---------- offers arrive from the content script ----------
@@ -63,7 +85,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
   if (msg?.type === "setFrequency") {
-    chrome.storage.local.set({ frequency: msg.frequency }).then(schedule).then(() => sendResponse({ ok: true }));
+    chrome.storage.local.set({ frequency: msg.frequency }).then(() => schedule(true)).then(() => sendResponse({ ok: true }));
     return true;
   }
 });
@@ -86,7 +108,22 @@ function waitForOffers(tabId, timeoutMs = 90000) {
 let running = null;
 async function runCheck({ silent }) {
   if (running) return running;
-  running = doCheck(silent).finally(() => (running = null));
+  // Chrome stops an idle extension service worker after ~30s. Calling an extension
+  // API every 20s keeps it alive while we wait for Costco pages to load.
+  const keepAlive = setInterval(() => chrome.runtime.getPlatformInfo(), 20_000);
+  const timeout = new Promise((r) => setTimeout(() => r({ error: "timeout" }), STALE_MS - 30_000));
+  running = Promise.race([doCheck(silent), timeout])
+    .then(async (res) => {
+      if (res?.error === "timeout") {
+        await chrome.storage.local.set({ status: { state: "error", message: "Check took too long. Try again.", at: new Date().toISOString() } });
+      }
+      await chrome.storage.local.set({ lastRunAt: new Date().toISOString() });
+      return res;
+    })
+    .finally(() => {
+      clearInterval(keepAlive);
+      running = null;
+    });
   return running;
 }
 

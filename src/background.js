@@ -149,7 +149,7 @@ async function doCheck(silent) {
     });
     if (res?.error === "no_token" || res?.error === "http_401") {
       await status({ state: "login", message: `Costco didn't accept the sign-in (${res.error}). Open costco.com → Orders & Purchases once, then Check now. ${res.detail || ""}` });
-      if (!silent) notify("login", "Costco Price Adjuster", "Open costco.com → Orders & Purchases so I can read your receipts.");
+      if (!silent) notify("login", "Price Adjust Helper", "Open costco.com → Orders & Purchases so I can read your receipts.");
       return res;
     }
     if (res?.error) {

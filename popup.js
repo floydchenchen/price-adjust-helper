@@ -8,13 +8,13 @@ async function render() {
   $("freq").value = s.frequency || "weekly";
 
   const parts = [];
-  if (s.status?.at) parts.push("Checked " + new Date(s.status.at).toLocaleString());
-  if (s.offers?.offers) parts.push(`${s.offers.offers.length} offers (${s.offers.validFrom} → ${s.offers.validTo})`);
+  const when = (t) => new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  if (s.status?.at) parts.push("Checked " + when(s.status.at));
+  if (s.offers?.offers) parts.push(`${s.offers.offers.length} offers`);
   if (s.receiptCount != null) parts.push(`${s.receiptCount} receipts`);
-
   const alarm = await chrome.alarms.get("costco-check");
-  parts.push(alarm ? "Next auto check " + new Date(alarm.scheduledTime).toLocaleString([], { weekday: "short", month: "numeric", day: "numeric", hour: "numeric", minute: "2-digit" }) : "Auto check off");
-  $("sub").textContent = parts.join(" · ");
+  const next = alarm ? "Next auto check " + when(alarm.scheduledTime) : "Auto check off";
+  $("sub").textContent = parts.length ? parts.join(" · ") + " · " + next : next;
 
   let st = s.status?.state;
   // A "running" status older than 4 minutes is a check that was cut off.

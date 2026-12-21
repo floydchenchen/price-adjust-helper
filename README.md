@@ -1,4 +1,4 @@
-# Costco Price Adjuster
+# Price Adjust Helper for Costco
 
 A Chrome extension that checks your **Costco warehouse receipts** against the current
 **Warehouse Savings** coupons and tells you what you can get money back on.
@@ -51,6 +51,8 @@ It **does not** submit anything. You ask for the adjustment yourself.
 - Receipts and results stay in `chrome.storage.local` on your computer.
 - No servers, no analytics, no tracking.
 
+Full policy: [PRIVACY.md](PRIVACY.md)
+
 ## How it works
 
 | File | Job |
@@ -78,7 +80,7 @@ npm test
 
 - [ ] Online orders vs. current costco.com prices (+ pre-fill the online adjustment form)
 - [ ] Firefox build
-- [ ] Chrome Web Store release
+- [x] Chrome Web Store package (v1.0.0)
 
 ## Credits
 
@@ -87,4 +89,4 @@ Receipt API request based on
 
 ## Disclaimer
 
-Unofficial. Not affiliated with, endorsed by, or connected to Costco Wholesale Corporation.
+Unofficial. "Costco" is a trademark of Costco Wholesale Corporation, used here only to name the site this works with. Not affiliated with, endorsed by, or connected to Costco Wholesale Corporation.

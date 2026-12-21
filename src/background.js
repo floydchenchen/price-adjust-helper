@@ -2,7 +2,33 @@ import { parseOffers } from "./parse-offers.js";
 import { findAdjustments } from "./match.js";
 
 const SAVINGS_URL = "https://www.costco.com/o/-/warehouse-savings";
+const ORDERS_URL = "https://www.costco.com/myaccount/#/app/4900eb1f-0c10-4bd9-99c3-c59e6c1ecebf/ordersandpurchases";
 const ALARM = "costco-check";
+
+function waitForLoad(tabId, timeoutMs = 30000) {
+  return new Promise((resolve) => {
+    const done = () => {
+      clearTimeout(t);
+      chrome.tabs.onUpdated.removeListener(on);
+      resolve();
+    };
+    const on = (id, info) => id === tabId && info.status === "complete" && done();
+    const t = setTimeout(done, timeoutMs);
+    chrome.tabs.onUpdated.addListener(on);
+  });
+}
+
+// The content script may not be listening yet right after a navigation.
+async function sendWithRetry(tabId, msg, tries = 10) {
+  for (let i = 0; ; i++) {
+    try {
+      return await chrome.tabs.sendMessage(tabId, msg);
+    } catch (e) {
+      if (i >= tries) return { error: "no_content_script", detail: String(e?.message || e) };
+      await new Promise((r) => setTimeout(r, 1500));
+    }
+  }
+}
 const DAY_MIN = 24 * 60;
 
 const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD local
@@ -76,18 +102,21 @@ async function doCheck(silent) {
       return { error: "no_offers" };
     }
 
-    const res = await chrome.tabs.sendMessage(tab.id, {
+    // Costco refreshes the sign-in token on account pages, so read receipts from there.
+    await chrome.tabs.update(tab.id, { url: ORDERS_URL });
+    await waitForLoad(tab.id);
+    const res = await sendWithRetry(tab.id, {
       type: "fetchReceipts",
       startDate: daysAgo(35),
       endDate: today(),
     });
-    if (res?.error === "not_logged_in") {
-      await status({ state: "login", message: "Sign in to costco.com in this browser, then check again." });
-      notify("login", "Costco Price Adjuster", "Sign in to costco.com so I can read your receipts.");
+    if (res?.error === "no_token" || res?.error === "http_401") {
+      await status({ state: "login", message: `Costco didn't accept the sign-in (${res.error}). Open costco.com → Orders & Purchases once, then Check now. ${res.detail || ""}` });
+      if (!silent) notify("login", "Costco Price Adjuster", "Open costco.com → Orders & Purchases so I can read your receipts.");
       return res;
     }
     if (res?.error) {
-      await status({ state: "error", message: `Receipt API error: ${res.error}` });
+      await status({ state: "error", message: `Receipt API error: ${res.error} ${res.detail || ""} (page: ${res.page || "?"})` });
       return res;
     }
 

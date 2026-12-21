@@ -41,9 +41,32 @@
     }
   }`.replace(/\s+/g, " ");
 
+  // Seconds until the JWT expires (negative = expired), or null if unreadable.
+  function tokenTTL(token) {
+    try {
+      const b64 = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+      return JSON.parse(atob(b64)).exp - Date.now() / 1000;
+    } catch {
+      return null;
+    }
+  }
+
+  // The Costco site refreshes idToken on account pages. Wait for a fresh one.
+  async function freshToken(waitMs = 25000) {
+    const until = Date.now() + waitMs;
+    for (;;) {
+      const t = localStorage.idToken;
+      const ttl = t ? tokenTTL(t) : null;
+      if (t && (ttl == null || ttl > 60)) return { token: t };
+      if (Date.now() > until) return { error: t ? "token_expired" : "no_token" };
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+
   async function fetchReceipts(startDate, endDate) {
-    const token = localStorage.idToken;
-    if (!token) return { error: "not_logged_in" };
+    const tk = await freshToken();
+    if (tk.error) return { error: tk.error, page: location.href };
+    const token = tk.token;
     const res = await fetch("https://ecom-api.costco.com/ebusiness/order/v1/orders/graphql", {
       method: "POST",
       headers: {
@@ -56,8 +79,10 @@
       },
       body: JSON.stringify({ query: RECEIPTS_QUERY, variables: { startDate, endDate } }),
     });
-    if (res.status === 401 || res.status === 403) return { error: "not_logged_in" };
-    if (!res.ok) return { error: `http_${res.status}` };
+    if (!res.ok) {
+      const body = (await res.text().catch(() => "")).slice(0, 160);
+      return { error: `http_${res.status}`, detail: body };
+    }
     const json = await res.json();
     if (json.errors?.length) return { error: json.errors[0].message || "graphql_error" };
     return { receipts: json.data?.receipts || [] };

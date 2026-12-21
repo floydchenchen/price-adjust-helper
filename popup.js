@@ -1,0 +1,60 @@
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const money = (n) => "$" + Number(n).toFixed(2);
+
+async function render() {
+  const s = await chrome.storage.local.get(["matches", "status", "offers", "receiptCount", "frequency"]);
+  const matches = s.matches || [];
+  $("freq").value = s.frequency || "weekly";
+
+  const parts = [];
+  if (s.status?.at) parts.push("Checked " + new Date(s.status.at).toLocaleString());
+  if (s.offers?.offers) parts.push(`${s.offers.offers.length} offers (${s.offers.validFrom} → ${s.offers.validTo})`);
+  if (s.receiptCount != null) parts.push(`${s.receiptCount} receipts`);
+  $("sub").textContent = parts.join(" · ") || "Not checked yet";
+
+  const st = s.status?.state;
+  $("check").disabled = st === "running";
+  $("check").textContent = st === "running" ? "Checking…" : "Check now";
+  $("msg").className = "msg" + (st === "error" || st === "login" ? " err" : "");
+  $("msg").textContent = st === "running" ? "Reading Warehouse Savings and your receipts…" : s.status?.message || "";
+  $("msg").hidden = !$("msg").textContent;
+
+  const total = matches.reduce((a, m) => a + m.refund, 0);
+  $("total").hidden = !matches.length;
+  $("total").innerHTML = `${money(total)}<small>possible back on ${matches.length} item${matches.length === 1 ? "" : "s"}</small>`;
+  $("how").hidden = $("copy").hidden = !matches.length;
+
+  $("list").innerHTML = matches.length
+    ? matches
+        .map(
+          (m) => `<li>
+      <div class="name">${esc(m.description || m.offerTitle)}${m.missedAtRegister ? '<span class="tag">coupon missed</span>' : ""}</div>
+      <div class="amt">${money(m.refund)}</div>
+      <div class="meta">Item ${esc(m.itemNumber)} · bought ${esc(m.purchaseDate)} for ${money(m.paid)} ·
+        <span class="${m.daysLeft <= 5 ? "soon" : ""}">${m.daysLeft} day${m.daysLeft === 1 ? "" : "s"} left (by ${esc(m.deadline)})</span></div>
+    </li>`
+        )
+        .join("")
+    : st === "ok"
+    ? '<li class="empty">Nothing to adjust right now. 🎉</li>'
+    : "";
+}
+
+$("check").onclick = async () => {
+  $("check").disabled = true;
+  await chrome.runtime.sendMessage({ type: "checkNow" });
+  render();
+};
+$("freq").onchange = (e) => chrome.runtime.sendMessage({ type: "setFrequency", frequency: e.target.value });
+$("copy").onclick = async () => {
+  const { matches = [] } = await chrome.storage.local.get("matches");
+  const text = matches
+    .map((m) => `Item ${m.itemNumber}  ${m.description}  bought ${m.purchaseDate}  paid ${money(m.paid)}  adjust ${money(m.refund)}`)
+    .join("\n");
+  await navigator.clipboard.writeText(text);
+  $("copy").textContent = "Copied";
+  setTimeout(() => ($("copy").textContent = "Copy list"), 1500);
+};
+chrome.storage.onChanged.addListener(render);
+render();

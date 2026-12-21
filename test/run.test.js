@@ -1,0 +1,98 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { parseOffers } from "../src/parse-offers.js";
+import { findAdjustments, toISODate } from "../src/match.js";
+
+const page = readFileSync(new URL("./fixtures/savings-page.txt", import.meta.url), "utf8");
+
+test("parses validity dates", () => {
+  const r = parseOffers(page);
+  assert.equal(r.validFrom, "2026-12-21");
+  assert.equal(r.validTo, "2027-01-18");
+});
+
+test("parses both price formats, channels and multi-item offers", () => {
+  const { offers } = parseOffers(page);
+  const by = Object.fromEntries(offers.map((o) => [o.itemNumbers[0], o]));
+  assert.deepEqual([by["2014371"].discount, by["2014371"].price, by["2014371"].channel], [5, 9.99, "both"]);
+  assert.equal(by["6264351"].discount, 150);
+  assert.equal(by["6264351"].title, "Dyson V10 Konical Cordless Stick Vacuum with Car Cleaning Kit");
+  assert.equal(by["1203848"].channel, "warehouse");
+  assert.equal(by["1203848"].discount, 4);
+  assert.deepEqual(by["4054210"].itemNumbers, ["4054210", "4054220", "4054232", "4054238"]);
+  assert.equal(by["4054210"].channel, "online");
+  // "Save $190 - $1,900" range with no item number is skipped
+  assert.ok(!offers.some((o) => o.title.includes("Whirlpool")));
+  assert.equal(offers.length, 6);
+});
+
+test("toISODate handles both formats", () => {
+  assert.equal(toISODate("12/05/2026"), "2026-12-05");
+  assert.equal(toISODate("2026-12-05T13:22:00"), "2026-12-05");
+});
+
+const offerSet = parseOffers(page);
+const receipts = [
+  {
+    transactionDate: "2026-12-05",
+    transactionBarcode: "R1",
+    warehouseName: "WALTHAM",
+    itemArray: [
+      { itemNumber: "6264351", itemDescription01: "DYSON V10", unit: 1, amount: 399.99 }, // full price -> $150
+      { itemNumber: "1203848", itemDescription01: "KS PAPER TWL", unit: 2, amount: 47.98 }, // 2 x $4 -> $8
+      { itemNumber: "4054210", itemDescription01: "ONLINE ONLY", unit: 1, amount: 59.99 }, // online-only offer -> skip
+      { itemNumber: "9999999", itemDescription01: "BANANAS", unit: 1, amount: 1.99 }, // no offer
+    ],
+  },
+  {
+    transactionDate: "2026-12-21",
+    transactionBarcode: "R2",
+    itemArray: [
+      { itemNumber: "2014371", itemDescription01: "MONDETTA PANT", unit: 1, amount: 14.99 },
+      { itemNumber: "366123", itemDescription01: "/2014371", unit: -1, amount: -5 }, // coupon applied -> skip
+      { itemNumber: "2029485", itemDescription01: "DICKIES PANT", unit: 1, amount: 24.99 }, // during promo, coupon missed
+    ],
+  },
+  {
+    transactionDate: "2026-11-10", // 41 days ago -> outside 30-day window
+    transactionBarcode: "R3",
+    itemArray: [{ itemNumber: "2014384", itemDescription01: "SPYDER ZIP", unit: 1, amount: 18.99 }],
+  },
+  {
+    transactionDate: "2026-12-10",
+    transactionBarcode: "R4",
+    itemArray: [{ itemNumber: "2014384", itemDescription01: "SPYDER ZIP", unit: -1, amount: -18.99 }], // return
+  },
+];
+
+test("finds the right adjustments", () => {
+  const m = findAdjustments(receipts, offerSet, "2026-12-21");
+  const by = Object.fromEntries(m.map((x) => [x.itemNumber, x]));
+  assert.deepEqual(Object.keys(by).sort(), ["1203848", "2029485", "6264351"]);
+  assert.equal(by["6264351"].refund, 150);
+  assert.equal(by["6264351"].deadline, "2027-01-04");
+  assert.equal(by["6264351"].daysLeft, 14);
+  assert.equal(by["1203848"].refund, 8);
+  assert.equal(by["2029485"].missedAtRegister, true);
+  assert.equal(by["6264351"].missedAtRegister, false);
+});
+
+test("deadline never goes past the end of the promotion", () => {
+  const m = findAdjustments(receipts, offerSet, "2026-12-21");
+  const dickies = m.find((x) => x.itemNumber === "2029485");
+  assert.equal(dickies.deadline, "2027-01-18"); // 12/21 + 30 = 1/20, capped at 1/18
+});
+
+test("nothing when the promotion is not running", () => {
+  assert.equal(findAdjustments(receipts, offerSet, "2027-01-25").length, 0);
+});
+
+test("refund never exceeds what was paid", () => {
+  const m = findAdjustments(
+    [{ transactionDate: "2026-12-20", itemArray: [{ itemNumber: "6264351", itemDescription01: "X", unit: 1, amount: 100 }] }],
+    offerSet,
+    "2026-12-21"
+  );
+  assert.equal(m[0].refund, 100);
+});

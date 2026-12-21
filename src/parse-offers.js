@@ -38,7 +38,15 @@ export function attachImages(offerSet, images = []) {
   const norm = (s) => String(s).toLowerCase().replace(/\s+/g, " ").trim();
   const byAlt = new Map();
   for (const i of images || []) if (!byAlt.has(norm(i.alt))) byAlt.set(norm(i.alt), i.src);
-  for (const o of offerSet.offers) o.image = byAlt.get(norm(o.title)) || null;
+  const alts = [...byAlt.keys()];
+  for (const o of offerSet.offers) {
+    const n = norm(o.name || o.title);
+    const t = norm(o.title);
+    let key = [n, t].find((k) => byAlt.has(k));
+    // Fallback: alt text that starts with the name, or the name that starts with the alt.
+    if (!key && n.length > 8) key = alts.find((a) => a.length > 8 && (a.startsWith(n) || n.startsWith(a)));
+    o.image = key ? byAlt.get(key) : null;
+  }
   return offerSet;
 }
 
@@ -61,14 +69,22 @@ export function parseOffers(rawText) {
     const i = itemIdx[k];
     const end = k + 1 < itemIdx.length ? itemIdx[k + 1] : Math.min(lines.length, i + 25);
     const itemNumbers = (lines[i].match(/\d{3,8}/g) || []);
-    const title = lines[i - 1] || "";
-
     // Look back a few lines for the channel label ("Warehouse & Online", "Online Only").
     const prev = k > 0 ? itemIdx[k - 1] + 1 : 0;
     let headLines = lines.slice(Math.max(prev, i - 8), i);
     const cut = headLines.map((l) => /^Buy Online$/i.test(l)).lastIndexOf(true);
     if (cut >= 0) headLines = headLines.slice(cut + 1);
     const head = headLines.join(" ");
+
+    // Tile layout: [category] Name / channel label lines / Name / [size line] / Item ...
+    // The lines after the channel label are the name, then an optional size/spec line.
+    const isLabel = (l) => l === "" || l === "&" || /^(Warehouse|Online|Online[- ]Only|In[- ]Warehouse( Only)?)$/i.test(l);
+    const lastLabel = headLines.map(isLabel).lastIndexOf(true);
+    const after = headLines.slice(lastLabel + 1).filter(Boolean);
+    const name = after[0] || lines[i - 1] || "";
+    const spec = after.slice(1).join(", ");
+    const title = spec ? `${name}, ${spec}` : name;
+
     let channel = "both";
     if (/Online[- ]Only/i.test(head)) channel = "online";
     else if (/Warehouse/i.test(head) && !/Online/i.test(head)) channel = "warehouse";
@@ -88,7 +104,7 @@ export function parseOffers(rawText) {
     }
     if (!discount || !itemNumbers.length) continue;
 
-    offers.push({ itemNumbers, title, discount, price, channel, validFrom, validTo });
+    offers.push({ itemNumbers, title, name, discount, price, channel, validFrom, validTo });
   }
   return { validFrom, validTo, offers };
 }

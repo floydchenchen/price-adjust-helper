@@ -41,6 +41,10 @@ async function render() {
     : st === "ok"
     ? '<li class="empty">Nothing to adjust right now. 🎉</li>'
     : "";
+  // If a photo fails to load, show the empty frame instead of a broken image.
+  for (const img of document.querySelectorAll("img.thumb")) {
+    img.addEventListener("error", () => img.replaceWith(Object.assign(document.createElement("div"), { className: "thumb" })), { once: true });
+  }
 }
 
 $("check").onclick = async () => {

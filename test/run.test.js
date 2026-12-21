@@ -24,7 +24,23 @@ test("parses both price formats, channels and multi-item offers", () => {
   assert.equal(by["4054210"].channel, "online");
   // "Save $190 - $1,900" range with no item number is skipped
   assert.ok(!offers.some((o) => o.title.includes("Whirlpool")));
-  assert.equal(offers.length, 6);
+  assert.equal(offers.length, 7);
+});
+
+test("name is not the size line; size line is kept in the title", () => {
+  const { offers } = parseOffers(page);
+  const t = offers.find((o) => o.itemNumbers[0] === "1812167");
+  assert.equal(t.name, "Qunol Extra Strength Turmeric");
+  assert.equal(t.title, "Qunol Extra Strength Turmeric, 1500 mg, 220 ct");
+  assert.equal(t.discount, 10);
+  // Category header ("Appliances") must not leak into the name.
+  assert.equal(offers.find((o) => o.itemNumbers[0] === "6264351").name, "Dyson V10 Konical Cordless Stick Vacuum with Car Cleaning Kit");
+});
+
+test("photo matches by product name even when the title has a size line", async () => {
+  const { attachImages } = await import("../src/parse-offers.js");
+  const r = attachImages(parseOffers(page), [{ alt: "Qunol Extra Strength Turmeric", src: "https://x/q.avif" }]);
+  assert.equal(r.offers.find((o) => o.itemNumbers[0] === "1812167").image, "https://x/q.avif");
 });
 
 test("attaches product photos by title", async () => {

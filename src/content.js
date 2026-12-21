@@ -12,16 +12,19 @@
       const start = Date.now();
       let last = -1;
       let stable = 0;
+      let y = 0;
       const tick = () => {
-        // Scroll so lazy tiles render.
-        window.scrollTo(0, document.body.scrollHeight);
+        // Scroll down one screen at a time so lazy tiles and photos load.
+        y += Math.round(window.innerHeight * 0.9);
+        window.scrollTo(0, y);
+        const atBottom = y >= document.body.scrollHeight - window.innerHeight;
         const n = (document.body.innerText.match(/\nItem\s+\d/g) || []).length;
-        stable = n > 0 && n === last ? stable + 1 : 0;
+        stable = atBottom && n > 0 && n === last ? stable + 1 : 0;
         last = n;
-        if (stable >= 3 || Date.now() - start > timeoutMs) {
+        if (stable >= 2 || Date.now() - start > timeoutMs) {
           window.scrollTo(0, 0);
           resolve(document.body.innerText);
-        } else setTimeout(tick, 1000);
+        } else setTimeout(tick, 400);
       };
       tick();
     });
@@ -30,9 +33,20 @@
   if (SAVINGS_PATH.test(location.pathname)) {
     waitForOffers().then((text) => {
       // Product photos: each tile's <img alt> is the product title.
+      const firstUrl = (srcset) => (srcset || "").split(",")[0].trim().split(/\s+/)[0];
       const images = [...document.images]
-        .map((img) => ({ alt: (img.alt || "").trim(), src: img.currentSrc || img.src || img.dataset?.src || "" }))
-        .filter((i) => i.alt && /^https:/.test(i.src));
+        .map((img) => {
+          const cands = [
+            img.currentSrc,
+            img.src,
+            img.getAttribute("data-src"),
+            firstUrl(img.getAttribute("srcset")),
+            firstUrl(img.getAttribute("data-srcset")),
+            firstUrl(img.closest("picture")?.querySelector("source")?.getAttribute("srcset")),
+          ];
+          return { alt: (img.alt || "").trim(), src: cands.find((s) => s && /^https:/.test(s)) || "" };
+        })
+        .filter((i) => i.alt && i.src);
       chrome.runtime.sendMessage({ type: "offersText", text, images, url: location.href }).catch(() => {});
     });
   }

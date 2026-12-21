@@ -29,8 +29,9 @@ async function render() {
     ? matches
         .map(
           (m) => `<li>
-      <div class="name">${esc(m.description || m.offerTitle)}${m.missedAtRegister ? '<span class="tag">coupon missed</span>' : ""}</div>
+      <div class="name">${esc(m.offerTitle || m.description)}${m.missedAtRegister ? '<span class="tag">coupon missed</span>' : ""}</div>
       <div class="amt">${money(m.refund)}</div>
+      <div class="meta">On receipt as “${esc(m.description)}”</div>
       <div class="meta">Item ${esc(m.itemNumber)} · bought ${esc(m.purchaseDate)} for ${money(m.paid)} ·
         <span class="${m.daysLeft <= 5 ? "soon" : ""}">${m.daysLeft} day${m.daysLeft === 1 ? "" : "s"} left (by ${esc(m.deadline)})</span></div>
     </li>`

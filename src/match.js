@@ -90,6 +90,7 @@ export function findAdjustments(receipts, offerSet, todayISO, opts = {}) {
         itemNumber: n,
         description: [it.itemDescription01, it.itemDescription02].filter(Boolean).join(" ").trim(),
         offerTitle: offer.title,
+        image: offer.image || null,
         purchaseDate: pDate,
         warehouse: r.warehouseName || r.warehouseShortName || "",
         receiptBarcode: r.transactionBarcode || "",

@@ -1,4 +1,4 @@
-import { parseOffers } from "./parse-offers.js";
+import { parseOffers, attachImages } from "./parse-offers.js";
 import { findAdjustments } from "./match.js";
 
 const SAVINGS_URL = "https://www.costco.com/o/-/warehouse-savings";
@@ -50,7 +50,7 @@ chrome.alarms.onAlarm.addListener((a) => a.name === ALARM && runCheck({ silent: 
 const offerWaiters = new Map(); // tabId -> resolve
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === "offersText") {
-    const parsed = parseOffers(msg.text);
+    const parsed = attachImages(parseOffers(msg.text), msg.images);
     if (parsed.offers.length) {
       chrome.storage.local.set({ offers: { ...parsed, fetchedAt: new Date().toISOString() } });
     }

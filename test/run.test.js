@@ -27,6 +27,15 @@ test("parses both price formats, channels and multi-item offers", () => {
   assert.equal(offers.length, 6);
 });
 
+test("attaches product photos by title", async () => {
+  const { attachImages } = await import("../src/parse-offers.js");
+  const r = attachImages(parseOffers(page), [
+    { alt: "Dyson V10 Konical Cordless Stick Vacuum with Car Cleaning Kit", src: "https://gdx-assets.costco.com/dyson.avif" },
+  ]);
+  assert.equal(r.offers.find((o) => o.itemNumbers[0] === "6264351").image, "https://gdx-assets.costco.com/dyson.avif");
+  assert.equal(r.offers.find((o) => o.itemNumbers[0] === "2014371").image, null);
+});
+
 test("toISODate handles both formats", () => {
   assert.equal(toISODate("12/05/2026"), "2026-12-05");
   assert.equal(toISODate("2026-12-05T13:22:00"), "2026-12-05");

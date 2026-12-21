@@ -29,6 +29,7 @@ async function render() {
     ? matches
         .map(
           (m) => `<li>
+      ${m.image ? `<img class="thumb" src="${esc(m.image)}" alt="">` : '<div class="thumb"></div>'}
       <div class="name">${esc(m.offerTitle || m.description)}${m.missedAtRegister ? '<span class="tag">coupon missed</span>' : ""}</div>
       <div class="amt">${money(m.refund)}</div>
       <div class="meta">On receipt as “${esc(m.description)}”</div>

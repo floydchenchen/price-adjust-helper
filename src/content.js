@@ -29,7 +29,11 @@
 
   if (SAVINGS_PATH.test(location.pathname)) {
     waitForOffers().then((text) => {
-      chrome.runtime.sendMessage({ type: "offersText", text, url: location.href }).catch(() => {});
+      // Product photos: each tile's <img alt> is the product title.
+      const images = [...document.images]
+        .map((img) => ({ alt: (img.alt || "").trim(), src: img.currentSrc || img.src || img.dataset?.src || "" }))
+        .filter((i) => i.alt && /^https:/.test(i.src));
+      chrome.runtime.sendMessage({ type: "offersText", text, images, url: location.href }).catch(() => {});
     });
   }
 

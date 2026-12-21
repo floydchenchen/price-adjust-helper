@@ -33,6 +33,15 @@ function usDate(s) {
   return `${y}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}`;
 }
 
+/** Give each offer the photo whose alt text equals its title. */
+export function attachImages(offerSet, images = []) {
+  const norm = (s) => String(s).toLowerCase().replace(/\s+/g, " ").trim();
+  const byAlt = new Map();
+  for (const i of images || []) if (!byAlt.has(norm(i.alt))) byAlt.set(norm(i.alt), i.src);
+  for (const o of offerSet.offers) o.image = byAlt.get(norm(o.title)) || null;
+  return offerSet;
+}
+
 /** @returns {{validFrom: string|null, validTo: string|null, offers: Offer[]}} */
 export function parseOffers(rawText) {
   const text = normalize(rawText);

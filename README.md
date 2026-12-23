@@ -1,66 +1,124 @@
 # Price Adjust Helper for Costco
 
+[![Chrome Web Store](https://img.shields.io/badge/Chrome%20Web%20Store-Install-4285F4?logo=googlechrome&logoColor=white)](https://chromewebstore.google.com/detail/pioinopkeiepfcghcmjiemheknjghmpf)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+
 A Chrome extension that checks your **Costco warehouse receipts** against the current
 **Warehouse Savings** coupons and tells you what you can get money back on.
 
 Costco gives you the difference if an item's price drops within 30 days of purchase.
-Most people never notice, because the drop happens in next month's coupon book.
+Most people never notice, because the drop shows up in next month's coupon book.
 This extension notices for you.
 
+**👉 [Install from the Chrome Web Store](https://chromewebstore.google.com/detail/pioinopkeiepfcghcmjiemheknjghmpf)** — free, no account, nothing leaves your browser.
+
+![The extension found a $10 drop; Costco refunded $10.63](docs/real-result.png)
+
+*First real run: a $10 drop on something bought 3 weeks earlier. The membership counter refunded $10.63 — the tax on the $10 comes back too.*
+
+## How to use
+
+### 1. Install
+
+1. Open the [Chrome Web Store page](https://chromewebstore.google.com/detail/pioinopkeiepfcghcmjiemheknjghmpf) and click **Add to Chrome**.
+2. Pin it: click the puzzle icon 🧩 in the toolbar → pin **Price Adjust Helper for Costco**.
+
+### 2. Sign in to costco.com
+
+Sign in at [costco.com](https://www.costco.com) in the same Chrome. The extension uses that
+sign-in to read your receipts. It never sees your password.
+
+### 3. Run the first check
+
+Click the extension icon → **Check now**. It takes about 20–60 seconds:
+
 ```
- every week (or day)
-        │
-        ▼
  Warehouse Savings page ──► coupons: item # → $ off, valid dates
         │
- your receipts (last 30 days, via your own logged-in costco.com session)
+ your receipts (last 30 days)
         │
         ▼
- match by item # ──► "Dyson V10, item 6264351: $150 back, 14 days left"
-        │
-        ▼
- badge + notification ──► you go to the membership counter
+ match by item # ──► "Qunol Turmeric, item 1812167: $10 back, 10 days left"
 ```
+
+A tab opens in the background while it reads the pages, then closes by itself.
+
+### 4. Read the results
 
 ![popup](docs/popup.png)
 
-## What it does
+For each item you can claim, you see:
 
-- Reads this month's [Warehouse Savings](https://www.costco.com/o/-/warehouse-savings).
-- Reads your warehouse receipts from the last 30 days.
-- Finds items you paid full price for that now have a coupon — including ones bought
-  **during** the promotion where the coupon didn't ring up.
-- Skips items that already got the instant savings, returns, and online-only offers.
-- Shows how much, and the last day to ask (30 days from purchase, or the end of the
-  promotion, whichever is first).
-- Checks automatically (daily / weekly / off) and sends a notification when it finds something new.
+| | |
+|---|---|
+| Product name + photo | from the Warehouse Savings page |
+| "On receipt as …" | the short name printed on your receipt |
+| Item number | what you tell the membership counter |
+| Amount | how much you can get back (discount × quantity) |
+| Days left / deadline | 30 days from purchase, or the end of the promotion — whichever is first |
+| `coupon missed` tag | you bought it **during** the sale but the instant savings didn't ring up |
 
-It **does not** submit anything. You ask for the adjustment yourself.
+Nothing to claim? You'll see *"Nothing to adjust right now."*
 
-## Install (developer mode)
+### 5. Get your money back
 
-1. Download or clone this repo.
-2. Open `chrome://extensions`, turn on **Developer mode**.
-3. Click **Load unpacked** and pick this folder.
-4. Sign in at [costco.com](https://www.costco.com) in the same Chrome.
-5. Click the extension icon → **Check now**.
+1. Go to the **membership counter** (not the registers) at any US Costco before the deadline.
+2. Say *"I'd like a price adjustment"* and show your membership card. No receipt needed —
+   they look up the purchase. **Copy list** in the popup gives you the item numbers and dates.
+3. The difference (plus the tax on it) goes back to your original payment method.
+
+### 6. Let it run
+
+The extension checks again on its own — **Weekly** by default. Change it in the dropdown at
+the bottom of the popup (**Daily / Weekly / Off**). When it finds something new you get a
+notification, and the icon shows a badge with the number of items.
+
+## FAQ
+
+**Is it safe? Does it see my password?**
+No. It runs only on `costco.com` and uses the session you're already signed into. Results are
+stored in your browser (`chrome.storage.local`). There is no server, no analytics, and the code
+is all here. See [PRIVACY.md](PRIVACY.md).
+
+**It says "sign in to costco.com".**
+Open costco.com → **Orders & Purchases** once, then click **Check now** again.
+
+**Does it check online orders?**
+Not yet — warehouse purchases only. For online orders Costco has a price adjustment form on
+costco.com. Online support is on the roadmap.
+
+**Canada / other countries?**
+US costco.com only for now.
+
+**Will Costco always give me the adjustment?**
+Costco decides. The extension only tells you what to ask about. Prices can differ in AK, HI, PR
+and Business Centers.
 
 ## Privacy
 
-- Runs only on `costco.com`, using your existing sign-in. It never sees your password.
+- Runs only on `costco.com` and Costco's receipts API, using your existing sign-in.
 - Receipts and results stay in `chrome.storage.local` on your computer.
 - No servers, no analytics, no tracking.
+- Permissions: `storage`, `alarms`, `notifications` — nothing else.
 
 Full policy: [PRIVACY.md](PRIVACY.md)
 
-## How it works
+## For developers
+
+### Run from source
+
+1. Clone this repo.
+2. Open `chrome://extensions`, turn on **Developer mode**.
+3. Click **Load unpacked** and pick this folder.
+
+### How it works
 
 | File | Job |
 |---|---|
-| `src/content.js` | On costco.com: sends the Warehouse Savings page text to the background; fetches receipts from Costco's receipts API with your session tokens. |
-| `src/parse-offers.js` | Turns the savings page text into `{itemNumbers, discount, price, channel, validFrom, validTo}`. Pure function. |
+| `src/content.js` | On costco.com: sends the Warehouse Savings page text and photos to the background; on the Orders page, waits for a fresh sign-in token and fetches receipts from Costco's receipts API. |
+| `src/parse-offers.js` | Turns the savings page text into `{itemNumbers, name, title, discount, price, channel, validFrom, validTo}` and attaches photos. Pure function. |
 | `src/match.js` | Receipts × offers → adjustments. Pure function. |
-| `src/background.js` | Schedules checks, opens the savings page in a background tab, stores results, badge and notifications. |
+| `src/background.js` | Schedules checks, drives the background tab (Savings page → Orders page), stores results, badge and notifications. |
 | `popup.html/js` | The list, total, "Check now", "Copy list", schedule setting. |
 
 When Costco changes their page, `parse-offers.js` is the file to fix. Add the new page
@@ -70,17 +128,13 @@ text to `test/fixtures/` and run:
 npm test
 ```
 
-## Limits (v0.1)
-
-- US costco.com, warehouse purchases only. Online orders are not checked yet.
-- Uses the national coupon list. Prices can differ in AK, HI, PR and Business Centers.
-- Costco decides every adjustment. This tool only tells you what to ask about.
-
 ## Roadmap
 
+- [x] Chrome Web Store release (v1.0.0)
 - [ ] Online orders vs. current costco.com prices (+ pre-fill the online adjustment form)
 - [ ] Firefox build
-- [x] Chrome Web Store package (v1.0.0)
+
+Issues and PRs welcome.
 
 ## Credits
 

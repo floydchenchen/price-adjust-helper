@@ -1,17 +1,37 @@
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const money = (n) => "$" + Number(n).toFixed(2);
+const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+const typeOf = (m) => m.type || "adjust"; // results saved by v1.0 have no type
+
+function itemHTML(m) {
+  const rebuy = typeOf(m) === "rebuy";
+  const left = `<span class="${m.daysLeft <= 5 ? "soon" : ""}">${plural(m.daysLeft, "day")} left (by ${esc(m.deadline)})</span>`;
+  const when = rebuy
+    ? `bought ${esc(m.purchaseDate)} (${m.ageDays} days ago) for ${money(m.paid)} · sale ends: ${left}`
+    : `bought ${esc(m.purchaseDate)} for ${money(m.paid)} · ${left}`;
+  return `<li>
+      ${m.image ? `<img class="thumb" src="${esc(m.image)}" alt="">` : '<div class="thumb"></div>'}
+      <div class="name">${esc(m.offerTitle || m.description)}${m.missedAtRegister ? '<span class="tag">coupon missed</span>' : ""}</div>
+      <div class="amt${rebuy ? " rebuy" : ""}">${money(m.refund)}</div>
+      <div class="meta">On receipt as “${esc(m.description)}”</div>
+      <div class="meta">Item ${esc(m.itemNumber)} · ${when}</div>
+    </li>`;
+}
 
 async function render() {
-  const s = await chrome.storage.local.get(["matches", "status", "offers", "receiptCount", "frequency"]);
+  const s = await chrome.storage.local.get(["matches", "status", "offers", "receiptCount", "frequency", "historyDays"]);
   const matches = s.matches || [];
+  const adjust = matches.filter((m) => typeOf(m) === "adjust");
+  const rebuy = matches.filter((m) => typeOf(m) === "rebuy");
   $("freq").value = s.frequency || "weekly";
+  if (document.activeElement !== $("history")) $("history").value = s.historyDays || 365;
 
   const parts = [];
   const when = (t) => new Date(t).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
   if (s.status?.at) parts.push("Checked " + when(s.status.at));
   if (s.offers?.offers) parts.push(`${s.offers.offers.length} offers`);
-  if (s.receiptCount != null) parts.push(`${s.receiptCount} receipts`);
+  if (s.receiptCount != null) parts.push(plural(s.receiptCount, "receipt"));
   const alarm = await chrome.alarms.get("costco-check");
   const next = alarm ? "Next auto check " + when(alarm.scheduledTime) : "Auto check off";
   $("sub").textContent = parts.length ? parts.join(" · ") + " · " + next : next;
@@ -28,27 +48,44 @@ async function render() {
   $("msg").textContent = st === "running" ? "Reading Warehouse Savings and your receipts…" : s.status?.message || "";
   $("msg").hidden = !$("msg").textContent;
 
-  const total = matches.reduce((a, m) => a + m.refund, 0);
+  // Headline: money you can ask for as a price adjustment. Older purchases are a second line.
+  const sum = (arr) => arr.reduce((a, m) => a + m.refund, 0);
   $("total").hidden = !matches.length;
-  $("total").innerHTML = `${money(total)}<small>possible back on ${matches.length} item${matches.length === 1 ? "" : "s"}</small>`;
-  $("how").hidden = $("copy").hidden = !matches.length;
+  const also = rebuy.length
+    ? `<span class="also">+ ${plural(rebuy.length, "older purchase")} now ${money(sum(rebuy))} cheaper</span>`
+    : "";
+  $("total").innerHTML = adjust.length
+    ? `${money(sum(adjust))}<small>price adjustment on ${plural(adjust.length, "item")}</small>${also}`
+    : `<small>No price adjustments right now.</small>${also}`;
 
-  $("list").innerHTML = matches.length
-    ? matches
-        .map(
-          (m) => `<li>
-      ${m.image ? `<img class="thumb" src="${esc(m.image)}" alt="">` : '<div class="thumb"></div>'}
-      <div class="name">${esc(m.offerTitle || m.description)}${m.missedAtRegister ? '<span class="tag">coupon missed</span>' : ""}</div>
-      <div class="amt">${money(m.refund)}</div>
-      <div class="meta">On receipt as “${esc(m.description)}”</div>
-      <div class="meta">Item ${esc(m.itemNumber)} · bought ${esc(m.purchaseDate)} for ${money(m.paid)} ·
-        <span class="${m.daysLeft <= 5 ? "soon" : ""}">${m.daysLeft} day${m.daysLeft === 1 ? "" : "s"} left (by ${esc(m.deadline)})</span></div>
-    </li>`
-        )
-        .join("")
+  const sections = [];
+  if (adjust.length) {
+    sections.push('<li class="section">Price adjustment<small>Bought in the last 30 days</small></li>', ...adjust.map(itemHTML));
+  }
+  if (rebuy.length) {
+    sections.push(
+      '<li class="section">Older purchases on sale now<small>More than 30 days ago — no price adjustment, see below</small></li>',
+      ...rebuy.map(itemHTML)
+    );
+  }
+  $("list").innerHTML = sections.length
+    ? sections.join("")
     : st === "ok"
     ? '<li class="empty">Nothing to adjust right now. 🎉</li>'
     : "";
+
+  const how = [];
+  if (adjust.length) {
+    how.push("<b>Price adjustment:</b> take your membership card to the membership counter before the deadline and ask for a price adjustment.");
+  }
+  if (rebuy.length) {
+    how.push(
+      "<b>Older purchases:</b> past 30 days Costco does not do price adjustments. Some members buy a new one at the sale price and return the old one with their original purchase. Returns are up to Costco: electronics and major appliances have a 90-day limit, some items can't be returned, and frequent returns can be flagged on a membership."
+    );
+  }
+  $("how").innerHTML = how.join("<br><br>");
+  $("how").hidden = $("copy").hidden = !matches.length;
+
   // If a photo fails to load, show the empty frame instead of a broken image.
   for (const img of document.querySelectorAll("img.thumb")) {
     img.addEventListener("error", () => img.replaceWith(Object.assign(document.createElement("div"), { className: "thumb" })), { once: true });
@@ -61,10 +98,19 @@ $("check").onclick = async () => {
   render();
 };
 $("freq").onchange = (e) => chrome.runtime.sendMessage({ type: "setFrequency", frequency: e.target.value });
+$("history").onchange = async (e) => {
+  const res = await chrome.runtime.sendMessage({ type: "setHistoryDays", days: e.target.value });
+  e.target.value = res?.days ?? e.target.value;
+  $("saved").hidden = false;
+  setTimeout(() => ($("saved").hidden = true), 2500);
+};
 $("copy").onclick = async () => {
   const { matches = [] } = await chrome.storage.local.get("matches");
   const text = matches
-    .map((m) => `Item ${m.itemNumber}  ${m.description}  bought ${m.purchaseDate}  paid ${money(m.paid)}  adjust ${money(m.refund)}`)
+    .map(
+      (m) =>
+        `${typeOf(m) === "rebuy" ? "[older, return & rebuy] " : "[price adjustment] "}Item ${m.itemNumber}  ${m.description}  bought ${m.purchaseDate}  paid ${money(m.paid)}  now ${money(m.refund)} off`
+    )
     .join("\n");
   await navigator.clipboard.writeText(text);
   $("copy").textContent = "Copied";

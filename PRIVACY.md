@@ -1,6 +1,6 @@
 # Privacy Policy — Price Adjust Helper for Costco
 
-Last updated: December 21, 2026
+Last updated: December 25, 2026
 
 Price Adjust Helper for Costco ("the extension") is an open-source Chrome extension
 made by Floyd Chen. It is not affiliated with Costco Wholesale Corporation.
@@ -12,7 +12,8 @@ browser, using the costco.com session you are already signed in to:
 
 1. **The Warehouse Savings page** — public coupon information: product names,
    item numbers, discount amounts, photos and valid dates.
-2. **Your Costco warehouse receipts from the last ~35 days** — date, warehouse,
+2. **Your Costco warehouse receipts for the period you choose** (1 year by default;
+   you can set anywhere from 30 days to 3 years in the popup) — date, warehouse,
    item numbers, item descriptions, quantities and amounts paid. It requests these
    from Costco's own receipts service, the same way the costco.com Orders &
    Purchases page does.
@@ -26,7 +27,7 @@ It stores, only in your browser's local extension storage (`chrome.storage.local
 - the current coupon list,
 - the list of items it found for a price adjustment (name, item number, purchase
   date, amount paid, possible refund, deadline),
-- the number of receipts checked, the time of the last check, and your schedule setting.
+- the number of receipts checked, the time of the last check, and your schedule and history-length settings.
 
 It does **not** keep a copy of your full receipts.
 

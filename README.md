@@ -35,7 +35,7 @@ Click the extension icon → **Check now**. It takes about 20–60 seconds:
 ```
  Warehouse Savings page ──► coupons: item # → $ off, valid dates
         │
- your receipts (last 30 days)
+ your receipts (last year, or the length you set)
         │
         ▼
  match by item # ──► "Qunol Turmeric, item 1812167: $10 back, 10 days left"
@@ -45,7 +45,7 @@ A tab opens in the background while it reads the pages, then closes by itself.
 
 ### 4. Read the results
 
-![popup](docs/popup.png)
+![popup](docs/popup-v1.1.png)
 
 For each item you can claim, you see:
 
@@ -58,6 +58,15 @@ For each item you can claim, you see:
 | Days left / deadline | 30 days from purchase, or the end of the promotion — whichever is first |
 | `coupon missed` tag | you bought it **during** the sale but the instant savings didn't ring up |
 
+Results come in two groups:
+
+| Group | When you bought it | What you can do |
+|---|---|---|
+| **Price adjustment** | last 30 days | Ask the membership counter for the difference. This is Costco's price adjustment policy. |
+| **Older purchases on sale now** | more than 30 days ago, up to your history setting | No price adjustment. Some members buy a new one at the sale price and return the old one with the original purchase. That is Costco's return policy and Costco's call — electronics and major appliances have a 90-day limit, some items can't be returned, and frequent returns can be flagged. |
+
+Items you already returned are left out.
+
 Nothing to claim? You'll see *"Nothing to adjust right now."*
 
 ### 5. Get your money back
@@ -67,7 +76,12 @@ Nothing to claim? You'll see *"Nothing to adjust right now."*
    they look up the purchase. **Copy list** in the popup gives you the item numbers and dates.
 3. The difference (plus the tax on it) goes back to your original payment method.
 
-### 6. Let it run
+### 6. Choose how far back to look
+
+At the bottom of the popup, **Look back [365] days of receipts** sets how much history is
+checked: 1 year by default, anything from 30 days to 3 years. The change applies on the next check.
+
+### 7. Let it run
 
 The extension checks again on its own — **Weekly** by default. Change it in the dropdown at
 the bottom of the popup (**Daily / Weekly / Off**). When it finds something new you get a
@@ -117,7 +131,7 @@ Full policy: [PRIVACY.md](PRIVACY.md)
 |---|---|
 | `src/content.js` | On costco.com: sends the Warehouse Savings page text and photos to the background; on the Orders page, waits for a fresh sign-in token and fetches receipts from Costco's receipts API. |
 | `src/parse-offers.js` | Turns the savings page text into `{itemNumbers, name, title, discount, price, channel, validFrom, validTo}` and attaches photos. Pure function. |
-| `src/match.js` | Receipts × offers → adjustments. Pure function. |
+| `src/match.js` | Receipts × offers → results, typed `adjust` (≤ 30 days) or `rebuy` (older); skips coupons already applied and items returned later. Pure function. |
 | `src/background.js` | Schedules checks, drives the background tab (Savings page → Orders page), stores results, badge and notifications. |
 | `popup.html/js` | The list, total, "Check now", "Copy list", schedule setting. |
 
@@ -131,6 +145,7 @@ npm test
 ## Roadmap
 
 - [x] Chrome Web Store release (v1.0.0)
+- [x] Older purchases (past 30 days) and a history-length setting (v1.1.0)
 - [ ] Online orders vs. current costco.com prices (+ pre-fill the online adjustment form)
 - [ ] Firefox build
 

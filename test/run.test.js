@@ -121,3 +121,41 @@ test("refund never exceeds what was paid", () => {
   );
   assert.equal(m[0].refund, 100);
 });
+
+// ---------- v1.1: older purchases ("return & rebuy") ----------
+
+test("older than 30 days becomes a 'rebuy' when history is longer", () => {
+  const older = [
+    {
+      transactionDate: "2026-08-15",
+      transactionBarcode: "R9",
+      itemArray: [{ itemNumber: "6264351", itemDescription01: "DYSON V10", unit: 1, amount: 449.99 }],
+    },
+  ];
+  const m = findAdjustments([...receipts, ...older], offerSet, "2026-12-21", { historyDays: 365 });
+  const dyson = m.filter((x) => x.itemNumber === "6264351");
+  assert.deepEqual(dyson.map((x) => x.type).sort(), ["adjust", "rebuy"]);
+  const rebuy = dyson.find((x) => x.type === "rebuy");
+  assert.equal(rebuy.refund, 150);
+  assert.equal(rebuy.deadline, "2027-01-18"); // promotion end, not purchase + 30
+  assert.equal(rebuy.ageDays, 128);
+  // adjust items are listed before rebuy items
+  assert.equal(m[m.length - 1].type, "rebuy");
+});
+
+test("an item returned after it was bought is not suggested", () => {
+  // R3 bought SPYDER ZIP on 11/10, R4 returned it on 12/10
+  const m = findAdjustments(receipts, offerSet, "2026-12-21", { historyDays: 365 });
+  assert.ok(!m.some((x) => x.itemNumber === "2014384"));
+});
+
+test("purchases older than the history window are ignored", () => {
+  const old = [{ transactionDate: "2025-06-01", itemArray: [{ itemNumber: "6264351", itemDescription01: "X", unit: 1, amount: 400 }] }];
+  assert.equal(findAdjustments(old, offerSet, "2026-12-21", { historyDays: 365 }).length, 0);
+  assert.equal(findAdjustments(old, offerSet, "2026-12-21", { historyDays: 730 }).length, 1);
+});
+
+test("history shorter than 30 days still covers the 30-day adjustment window", () => {
+  const m = findAdjustments(receipts, offerSet, "2026-12-21", { historyDays: 10 });
+  assert.ok(m.some((x) => x.itemNumber === "1203848")); // R1, bought 12/05
+});

@@ -31,6 +31,36 @@ async function sendWithRetry(tabId, msg, tries = 10) {
 }
 const DAY_MIN = 24 * 60;
 
+const HISTORY_MIN = 30;
+const HISTORY_MAX = 1095; // 3 years
+const HISTORY_DEFAULT = 365;
+async function getHistoryDays() {
+  const { historyDays } = await chrome.storage.local.get("historyDays");
+  const n = Math.round(Number(historyDays));
+  return Number.isFinite(n) && n > 0 ? Math.min(HISTORY_MAX, Math.max(HISTORY_MIN, n)) : HISTORY_DEFAULT;
+}
+
+// One request for the whole range; if Costco refuses a long range, fall back to 90-day pieces.
+async function fetchReceiptsRange(tabId, days) {
+  const one = await sendWithRetry(tabId, { type: "fetchReceipts", startDate: daysAgo(days), endDate: today() });
+  if (!one?.error || one.error === "no_token" || one.error === "http_401" || days <= 90) return one;
+  const all = [];
+  const seenTx = new Set();
+  for (let end = 0; end < days; end += 90) {
+    const r = await sendWithRetry(tabId, {
+      type: "fetchReceipts",
+      startDate: daysAgo(Math.min(days, end + 90)),
+      endDate: daysAgo(end),
+    });
+    if (r?.error) return r;
+    for (const x of r.receipts || []) {
+      const k = x.transactionBarcode || JSON.stringify([x.transactionDateTime, x.total]);
+      if (!seenTx.has(k)) (seenTx.add(k), all.push(x));
+    }
+  }
+  return { receipts: all };
+}
+
 const today = () => new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD local
 const daysAgo = (n) => new Date(Date.now() - n * 864e5).toLocaleDateString("en-CA");
 
@@ -82,6 +112,11 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg?.type === "checkNow") {
     runCheck({ silent: true }).then(sendResponse);
+    return true;
+  }
+  if (msg?.type === "setHistoryDays") {
+    const n = Math.min(HISTORY_MAX, Math.max(HISTORY_MIN, Math.round(Number(msg.days) || HISTORY_DEFAULT)));
+    chrome.storage.local.set({ historyDays: n }).then(() => sendResponse({ ok: true, days: n }));
     return true;
   }
   if (msg?.type === "setFrequency") {
@@ -142,11 +177,8 @@ async function doCheck(silent) {
     // Costco refreshes the sign-in token on account pages, so read receipts from there.
     await chrome.tabs.update(tab.id, { url: ORDERS_URL });
     await waitForLoad(tab.id);
-    const res = await sendWithRetry(tab.id, {
-      type: "fetchReceipts",
-      startDate: daysAgo(35),
-      endDate: today(),
-    });
+    const historyDays = await getHistoryDays();
+    const res = await fetchReceiptsRange(tab.id, historyDays + 5);
     if (res?.error === "no_token" || res?.error === "http_401") {
       await status({ state: "login", message: `Costco didn't accept the sign-in (${res.error}). Open costco.com → Orders & Purchases once, then Check now. ${res.detail || ""}` });
       if (!silent) notify("login", "Price Adjust Helper", "Open costco.com → Orders & Purchases so I can read your receipts.");
@@ -157,7 +189,7 @@ async function doCheck(silent) {
       return res;
     }
 
-    const matches = findAdjustments(res.receipts, offerSet, today());
+    const matches = findAdjustments(res.receipts, offerSet, today(), { historyDays });
     const { notified = [] } = await chrome.storage.local.get("notified");
     const fresh = matches.filter((m) => !notified.includes(m.key));
     await chrome.storage.local.set({
@@ -169,12 +201,16 @@ async function doCheck(silent) {
     setBadge(matches);
 
     if (fresh.length && !silent) {
-      const total = fresh.reduce((a, m) => a + m.refund, 0);
-      notify(
-        "matches",
-        `$${total.toFixed(2)} in Costco price adjustments`,
-        fresh.slice(0, 3).map((m) => `${m.description}: $${m.refund.toFixed(2)} (${m.daysLeft}d left)`).join("\n")
-      );
+      const sum = (arr) => arr.reduce((a, m) => a + m.refund, 0);
+      const adj = fresh.filter((m) => m.type === "adjust");
+      const reb = fresh.filter((m) => m.type === "rebuy");
+      const title = adj.length
+        ? `$${sum(adj).toFixed(2)} in Costco price adjustments`
+        : `${reb.length} older purchase${reb.length === 1 ? "" : "s"} on sale now`;
+      const lines = fresh
+        .slice(0, 3)
+        .map((m) => `${m.type === "rebuy" ? "[older] " : ""}${m.offerTitle || m.description}: $${m.refund.toFixed(2)} (${m.daysLeft}d left)`);
+      notify("matches", title, lines.join("\n"));
     }
     return { matches };
   } catch (e) {

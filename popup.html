@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <title>Price Adjust Helper for Costco</title>
 <style>
-  :root { --fg:#1b1b1b; --muted:#666; --line:#e6e6e6; --bg:#fff; --accent:#005dab; --good:#0a7d32; --warn:#b45309; }
-  @media (prefers-color-scheme: dark) { :root { --fg:#eee; --muted:#9a9a9a; --line:#333; --bg:#1c1c1c; --accent:#5aa9ff; --good:#4ade80; --warn:#f59e0b; } }
+  :root { --fg:#1b1b1b; --muted:#666; --line:#e6e6e6; --bg:#fff; --soft:#f6f6f4; --accent:#005dab; --good:#0a7d32; --warn:#b45309; }
+  @media (prefers-color-scheme: dark) { :root { --fg:#eee; --muted:#9a9a9a; --line:#333; --bg:#1c1c1c; --soft:#242424; --accent:#5aa9ff; --good:#4ade80; --warn:#f59e0b; } }
   * { box-sizing: border-box; }
   body { margin:0; width:380px; font:13px/1.4 system-ui, -apple-system, sans-serif; color:var(--fg); background:var(--bg); }
   header { padding:14px 16px 10px; border-bottom:1px solid var(--line); }
@@ -20,6 +20,14 @@
   .amt { font-weight:650; color:var(--good); text-align:right; }
   .meta { color:var(--muted); font-size:12px; grid-column:2 / -1; }
   li.empty { display:block; }
+  li.section { display:block; padding:10px 16px 6px; background:var(--soft); font-size:12px; font-weight:650; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  li.section small { display:block; text-transform:none; letter-spacing:0; font-weight:400; margin-top:2px; }
+  .amt.rebuy { color:var(--fg); }
+  .total .also { display:block; font-size:13px; font-weight:500; color:var(--fg); margin-top:4px; }
+  .settings { display:flex; align-items:center; gap:6px; flex-wrap:wrap; padding:10px 16px; border-top:1px solid var(--line); color:var(--muted); font-size:12px; }
+  .settings input { width:64px; font:inherit; color:var(--fg); background:transparent; border:1px solid var(--line); border-radius:6px; padding:4px 6px; }
+  .settings .saved { color:var(--good); }
+  .how b { color:var(--fg); }
   .soon { color:var(--warn); }
   .tag { white-space:nowrap; display:inline-block; font-weight:400; font-size:11px; border:1px solid var(--line); border-radius:4px; padding:0 4px; margin-left:4px; }
   .empty, .msg { padding:16px; color:var(--muted); }
@@ -40,9 +48,12 @@
   <div id="msg"></div>
   <div class="total" id="total" hidden></div>
   <ul id="list"></ul>
-  <div class="how" id="how" hidden>
-    Take your membership card to the membership counter (or contact Costco) within the
-    window shown. Ask for a price adjustment on each item above.
+  <div class="how" id="how" hidden></div>
+  <div class="settings">
+    <label for="history">Look back</label>
+    <input id="history" type="number" min="30" max="1095" step="1" inputmode="numeric">
+    <span>days of receipts</span>
+    <span class="saved" id="saved" hidden>Saved · applies on next check</span>
   </div>
   <footer>
     <button class="primary" id="check">Check now</button>

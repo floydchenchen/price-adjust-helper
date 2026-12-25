@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Price Adjust Helper for Costco",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Finds Costco warehouse purchases from the last 30 days that are now on sale, so you can ask for a price adjustment.",
   "permissions": [
     "storage",

@@ -60,6 +60,29 @@ function returnsByItem(receipts) {
 }
 
 /**
+ * Item number -> dates (ms) of price adjustments already given.
+ * Costco records a price adjustment as its own receipt: a coupon line "/1812167"
+ * with a negative amount, and no sale line for the item itself on that receipt.
+ * (A coupon next to a sale line of the same item is just a discounted purchase.)
+ */
+function adjustmentsByItem(receipts) {
+  const map = new Map();
+  for (const r of receipts || []) {
+    const d = toISODate(r.transactionDate || r.transactionDateTime);
+    if (!d) continue;
+    const sold = new Set(
+      (r.itemArray || []).filter((it) => num(it.amount) > 0).map((it) => String(it.itemNumber || "").trim())
+    );
+    for (const n of discountedOnReceipt(r)) {
+      if (sold.has(n)) continue;
+      if (!map.has(n)) map.set(n, []);
+      map.get(n).push(ms(d));
+    }
+  }
+  return map;
+}
+
+/**
  * @param {Array} receipts  from Costco's receipts GraphQL API
  * @param {{validFrom:string|null, validTo:string|null, offers:Array}} offerSet  from parseOffers
  * @param {string} todayISO "YYYY-MM-DD"
@@ -83,6 +106,7 @@ export function findAdjustments(receipts, offerSet, todayISO, opts = {}) {
   }
 
   const returned = returnsByItem(receipts);
+  const adjusted = adjustmentsByItem(receipts);
   const results = [];
   const seen = new Set();
   for (const r of receipts || []) {
@@ -102,6 +126,8 @@ export function findAdjustments(receipts, offerSet, todayISO, opts = {}) {
       if (!offer || already.has(n)) continue;
       // Returned on or after this purchase: nothing left to adjust.
       if ((returned.get(n) || []).some((t) => t >= p)) continue;
+      // Already price-adjusted on or after this purchase.
+      if ((adjusted.get(n) || []).some((t) => t >= p)) continue;
 
       const key = `${r.transactionBarcode || pDate}|${n}`;
       if (seen.has(key)) continue;

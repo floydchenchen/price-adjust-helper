@@ -159,3 +159,20 @@ test("history shorter than 30 days still covers the 30-day adjustment window", (
   const m = findAdjustments(receipts, offerSet, "2026-12-21", { historyDays: 10 });
   assert.ok(m.some((x) => x.itemNumber === "1203848")); // R1, bought 12/05
 });
+
+test("an item that was already price-adjusted is not suggested again (real receipt shape)", () => {
+  // Shape seen on a real account: the adjustment is its own receipt with only a coupon line.
+  const bought = { transactionDate: "2026-12-01", transactionBarcode: "B1", itemArray: [{ itemNumber: "1812167", itemDescription01: "1500TURM220", unit: 1, amount: 39.99 }] };
+  const adjustment = { transactionDate: "2026-12-22", transactionBarcode: "B2", total: -10.63, itemArray: [{ itemNumber: "405505", itemDescription01: "/1812167", unit: -1, amount: -10 }] };
+  const page = readFileSync(new URL("./fixtures/savings-page.txt", import.meta.url), "utf8");
+  const offers = parseOffers(page);
+  assert.equal(findAdjustments([bought], offers, "2026-12-23").length, 1);
+  assert.equal(findAdjustments([bought, adjustment], offers, "2026-12-23").length, 0);
+  // A later purchase that got the coupon at the register does NOT count as adjusting the old one.
+  const boughtAgainOnSale = { transactionDate: "2026-12-22", transactionBarcode: "B3", itemArray: [
+    { itemNumber: "1812167", itemDescription01: "1500TURM220", unit: 1, amount: 39.99 },
+    { itemNumber: "405505", itemDescription01: "/1812167", unit: -1, amount: -10 },
+  ] };
+  const m = findAdjustments([bought, boughtAgainOnSale], offers, "2026-12-23");
+  assert.deepEqual(m.map((x) => x.purchaseDate), ["2026-12-01"]);
+});
